@@ -7,11 +7,22 @@ session_set_cookie_params(['lifetime' => 0, 'path' => rtrim(dirname($_SERVER['SC
 ini_set('session.use_strict_mode', '1');
 session_start();
 try {
-  $db = db(); $ad = $db->query('SELECT * FROM admins WHERE id=1')->fetch();
+  $db = db(); $db->exec('CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT NOT NULL)');
+  $meta = fn(string $k) => $db->query('SELECT v FROM meta WHERE k=' . $db->quote($k))->fetchColumn();
+  $f = is_file(__DIR__ . '/first-login.php') ? require __DIR__ . '/first-login.php' : null;
+  // each id works once, so an older copy of the file cannot bring an old password back
+  if (is_array($f) && $meta('login') !== $f['id'] && $meta('used:' . $f['id']) === false) {
+    $db->beginTransaction();
+    $db->prepare('INSERT INTO admins(id,user,hash) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET user=excluded.user, hash=excluded.hash, ver=ver+1')->execute([$f['user'], $f['hash']]);
+    $db->prepare('INSERT OR REPLACE INTO meta VALUES("fresh","1"),(?,"1"),(?,"1")')->execute(['used:' . $f['id'], 'used:' . ($meta('login') ?: '-')]);
+    $db->exec("DELETE FROM hits WHERE k LIKE 'login:%'");
+    $db->commit();
+  }
+  $ad = $db->query('SELECT * FROM admins WHERE id=1')->fetch();
   $in = $ad && ($_SESSION['ver'] ?? 0) === (int)$ad['ver'] && ($_SESSION['t'] ?? 0) > time() - 43200;
   $a = is_string($_GET['a'] ?? null) ? $_GET['a'] : 'me';
   $_SESSION['csrf'] ??= bin2hex(random_bytes(16));
-  if ($a === 'me') out(['setup' => !$ad, 'in' => $in, 'user' => $in ? $ad['user'] : '', 'csrf' => $_SESSION['csrf']]);
+  if ($a === 'me') out(['setup' => !$ad, 'in' => $in, 'user' => $in ? $ad['user'] : '', 'fresh' => $in && $meta('fresh') === '1', 'csrf' => $_SESSION['csrf']]);
 
   $post = $_SERVER['REQUEST_METHOD'] === 'POST'; $b = $post ? (json_decode(file_get_contents('php://input', false, null, 0, 8192) ?: '', true) ?: []) : [];
   $s = fn(string $k): string => is_string($b[$k] ?? null) ? $b[$k] : '';
@@ -44,7 +55,8 @@ try {
   if ($a === 'password') {
     if (!password_verify($s('old'), $ad['hash'])) { mark(who('login')); out(['error' => 'The current password is not right.'], 403); }
     if (strlen($s('pass')) < 10) out(['error' => 'Use at least 10 characters.'], 422);
-    $db->prepare('UPDATE admins SET hash=?, ver=ver+1 WHERE id=1')->execute([password_hash($s('pass'), PASSWORD_DEFAULT)]); $enter((int)$ad['ver'] + 1); out(['ok' => true]);
+    $u = cut($s('user'), 40); if ($u === '') out(['error' => 'Enter a username.'], 422);
+    $db->prepare('UPDATE admins SET user=?, hash=?, ver=ver+1 WHERE id=1')->execute([$u, password_hash($s('pass'), PASSWORD_DEFAULT)]); $db->exec('INSERT OR REPLACE INTO meta VALUES("fresh","0")'); $enter((int)$ad['ver'] + 1); out(['ok' => true]);
   }
   out(['error' => 'Not found'], 404);
 } catch (Throwable $e) { error_log('meghna admin: ' . $e->getMessage()); out(['error' => 'Something went wrong on the server.'], 500); }

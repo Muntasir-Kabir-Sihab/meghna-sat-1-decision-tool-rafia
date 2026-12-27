@@ -9,9 +9,7 @@ try {
   if (!is_array($b) || !is_string($b['id'] ?? null) || !preg_match('/^[0-9a-f]{32}$/', $b['id'])) out(['error' => 'Bad request'], 400);
   $n = fn(string $k, int $max): int => max(0, min($max, is_numeric($b[$k] ?? null) ? (int)$b[$k] : 0));
   $name = is_string($b['name'] ?? null) ? cut($b['name'], 60) : '';
-  $phone = is_string($b['phone'] ?? null) ? $b['phone'] : '';
-  if (!preg_match('/^\+?\d{8,15}$/', $phone)) { $phone = ''; $name = ''; }
-  if (preg_match('/^\+?8801(\d{9})$/', $phone, $m)) $phone = '01' . $m[1];
+  $team = is_string($b['team'] ?? null) ? cut($b['team'], 60) : '';
   $db = db(); $now = time();
   $q = $db->prepare('SELECT 1 FROM visitors WHERE id=?'); $q->execute([$b['id']]);
   if (!$q->fetchColumn()) {
@@ -22,7 +20,7 @@ try {
     $dev = preg_match('/iPad|Tablet/i', $ua) ? 'Tablet' : (preg_match('/Mobi|Android|iPhone/i', $ua) ? 'Phone' : 'Computer');
     $db->prepare('INSERT OR IGNORE INTO visitors(id,device,first,last) VALUES(?,?,?,?)')->execute([$b['id'], $dev, $now, $now]);
   }
-  $db->prepare('UPDATE visitors SET name=CASE WHEN :n<>"" THEN :n ELSE name END, phone=CASE WHEN :p<>"" THEN :p ELSE phone END, scene=:s, far=MAX(far,:f), secs=MAX(secs,:t), quiz=:q, answered=:a, impact=MAX(impact,:i), gone=:g, last=:l WHERE id=:id')
-     ->execute([':n' => $name, ':p' => $phone, ':s' => $n('scene', 6), ':f' => $n('far', 5), ':t' => $n('secs', 864000), ':q' => $n('quiz', 7), ':a' => $n('answered', 7), ':i' => $n('impact', 1), ':g' => $n('left', 1), ':l' => $now, ':id' => $b['id']]);
+  $db->prepare('UPDATE visitors SET name=CASE WHEN :n<>"" THEN :n ELSE name END, team=CASE WHEN :p<>"" THEN :p ELSE team END, scene=:s, far=MAX(far,:f), secs=MAX(secs,:t), quiz=:q, answered=:a, impact=MAX(impact,:i), gone=:g, last=:l WHERE id=:id')
+     ->execute([':n' => $name, ':p' => $team, ':s' => $n('scene', 6), ':f' => $n('far', 5), ':t' => $n('secs', 864000), ':q' => $n('quiz', 7), ':a' => $n('answered', 7), ':i' => $n('impact', 1), ':g' => $n('left', 1), ':l' => $now, ':id' => $b['id']]);
   out(['ok' => true]);
 } catch (Throwable $e) { error_log('meghna api: ' . $e->getMessage()); out(['error' => 'Could not save'], 500); }
