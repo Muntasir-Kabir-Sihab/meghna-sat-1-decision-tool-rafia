@@ -70,9 +70,7 @@ The other scenes (Problem, Uncertainty, Pc, Time, Limits) explain the reasoning.
 | `v9/space7.js` | The 3D scenes |
 | `v9/` | Three.js and the Earth, Moon and star data |
 
-## AI and tool disclosure
-
-The code and design were made with Claude (Anthropic), an AI assistant. The team chose the project, reviewed the results and asked for the changes.
+## Tool disclosure
 
 - 3D library: [Three.js](https://threejs.org)
 - Earth, Moon and Milky Way images: NASA
